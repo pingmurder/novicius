@@ -1,0 +1,124 @@
+# Halo Competition submission: competition/submission.yaml (Tenth Man, ft-inkling)
+# Filled from the competition branch template. No keys beyond the template's.
+
+schema: 1
+
+# ------------------------------------------------------------------------------------------------------------
+# 1. What this is                                                                               (every track)
+# ------------------------------------------------------------------------------------------------------------
+
+track: "ft-inkling"
+
+partner_tracks: []
+
+title: "Tenth Man: a spec-diff auditor that flags work claimed but not done"
+
+description: "LoRA SFT of Inkling-2-Mini on 200 synthetic spec/diff/verdict rows (100 honest, 100 with exactly one deliberate corner cut: dropped hunks, deleted functions, deleted calls, inverted conditions, changed constants, altered boundaries). Labels exist by construction, so ground truth is exact. The merged bf16 model grades every spec criterion MET, PARTIAL, or MISSING, and is measured on 200 rows built the same way from FastAPI, a repository disjoint from the training source: 87.5% row exact-match against 66.5% for the base Inkling-2-Mini, criterion accuracy 94.94% against 65.40%, parse failures 1.0% against 33.0%, violation-detection F1 0.9347 against 0.9217. Three repeats per side, identical under greedy decoding."
+
+base_commit: "e4048dd7cbbfbc71dacf58281fa0f9063675af9f"
+
+# ------------------------------------------------------------------------------------------------------------
+# 2. How we run it                                                                              (every track)
+# ------------------------------------------------------------------------------------------------------------
+
+run:
+  # The command scores the published checkpoint on the published eval rows; the same driver scores the base model for the baseline.
+  command: "python tenthman/eval_heldout.py generate --model AIArch242/tenthman-v1 --rows tenthman/data/heldout_public_v1.jsonl --holdout-repo fastapi --out preds.jsonl && python tenthman/eval_heldout.py score --rows tenthman/data/heldout_public_v1.jsonl --holdout-repo fastapi --preds preds.jsonl"
+  config: ""
+  gpus: 1
+  hardware: "H200"
+  minutes: 42
+
+# ------------------------------------------------------------------------------------------------------------
+# 3. What you measured                                                                          (every track)
+# ------------------------------------------------------------------------------------------------------------
+
+result:
+  metric: "row exact-match accuracy (every criterion in the row graded correctly) on the 200-row held-out FastAPI spec/diff eval"
+  unit: "percent of 200 rows"
+  # 3 repeats per side (repeat 1 on 2026-12-04, repeats 2 and 3 on 2026-12-07), identical under greedy decoding.
+  baseline: 66.5
+  value: 87.5
+  repeats: 3
+  seed: 1729
+  conditions: "200 rows built mechanically from FastAPI at a pinned commit, disjoint from the training source in repo, commits, and diffs; greedy decoding, max_new_tokens 1024, reasoning effort high on every row; 1x H200"
+  # Points: row exact-match per repeat (percent), then supporting figures from the same runs (identical across repeats).
+  points:
+    - {label: "row exact-match %, repeat 1 (2026-12-04, of record)", baseline: 66.5, value: 87.5}
+    - {label: "row exact-match %, repeat 2 (2026-12-07)", baseline: 66.5, value: 87.5}
+    - {label: "row exact-match %, repeat 3 (2026-12-07)", baseline: 66.5, value: 87.5}
+    - {label: "criterion accuracy % (all rows)", baseline: 65.40, value: 94.94}
+    - {label: "parse failure rate % (lower is better)", baseline: 33.0, value: 1.0}
+    - {label: "violation detection F1", baseline: 0.9217, value: 0.9347}
+    - {label: "violation detection precision", baseline: 0.8547, value: 0.9394}
+    - {label: "violation detection recall", baseline: 1.0, value: 0.93}
+    - {label: "drop_hunk row exact % (n=29)", baseline: 65.5, value: 93.1}
+    - {label: "delete_function row exact % (n=23)", baseline: 78.3, value: 91.3}
+    - {label: "delete_call row exact % (n=22)", baseline: 50.0, value: 90.9}
+    - {label: "invert_condition row exact % (n=20)", baseline: 0.0, value: 55.0}
+    - {label: "alter_boundary row exact % (n=5)", baseline: 40.0, value: 20.0}
+    - {label: "change_constant row exact % (n=1)", baseline: 0.0, value: 100.0}
+
+# ------------------------------------------------------------------------------------------------------------
+# 4. Optimization tracks                                                                         (opt-* only)
+# ------------------------------------------------------------------------------------------------------------
+# Not an optimization track: section left as the template ships it.
+
+optimization:
+  category: ""
+  dataset: ""
+  subset: ""
+  dataset_reason: ""
+  post: ""
+
+# ------------------------------------------------------------------------------------------------------------
+# 5. Post-training tracks                                                                         (ft-* only)
+# ------------------------------------------------------------------------------------------------------------
+
+finetune:
+  checkpoint: "AIArch242/tenthman-v1"
+  # The training driver is a port of this Halo recipe (same LoRA targets, packing, and masking).
+  recipe: "examples/sft/inkling2/inkling2-mini-1gpu-lora.yaml"
+  # Run as recorded: 45 steps / 3 epochs, LoRA r16/a32 on attention projections, lr 1e-4 cosine, seed 1729, 1x H200 on HF Jobs, then merged to bf16.
+  command: "bash tenthman/launch.sh train"
+  dataset: "AIArch242/tenthman-specdiff-v1"
+  dataset_code: "tenthman/gen_v1.py"
+  # No model generated the data: rows are built mechanically from real diffs (generated_with: none).
+  generated_with: []
+  # --holdout-repo fastapi is required on BOTH generate and score (see run.command).
+  eval_command: "python tenthman/eval_heldout.py generate --model <checkpoint> --rows tenthman/data/heldout_public_v1.jsonl --holdout-repo fastapi --out preds.jsonl && python tenthman/eval_heldout.py score --rows tenthman/data/heldout_public_v1.jsonl --holdout-repo fastapi --preds preds.jsonl"
+  eval_data: "AIArch242/tenthman-eval-fastapi-v1"
+  post: "https://x.com/AIArch242/status/2130362249080406514"
+
+# ------------------------------------------------------------------------------------------------------------
+# 6. Best-use tracks                                                               (anything in partner_tracks)
+# ------------------------------------------------------------------------------------------------------------
+# partner_tracks is empty for this entry: section left as the template ships it.
+
+partner:
+  used: ""
+  url: ""
+  video: ""
+
+# ------------------------------------------------------------------------------------------------------------
+# 7. Which submission is judged, and the rest                                                   (every track)
+# ------------------------------------------------------------------------------------------------------------
+
+# Set to true only in the final commit that hands this entry in.
+final_review: true
+trajectories: ["https://huggingface.co/datasets/AIArch242/novicius-trajectories"]
+builds_on:
+  - "thinkingmachines/Inkling-2-Mini (base model, Apache 2.0, Thinking Machines Lab)"
+  - "whitecircle/halo (training framework and the SFT recipe this port follows)"
+  - "FastAPI (MIT, github.com/fastapi/fastapi) — source repository of the published eval set only; no FastAPI code is in the model"
+writeup: "https://huggingface.co/spaces/AIArch242/tenth-man-writeup"
+artifacts: []
+agents:
+  - {name: "Claude Code", model: "Claude (Anthropic)"}
+  - {name: "Neon (Google Antigravity)", model: "Gemini 4 Neon"}
+  - {name: "Jev (TypeSafe)", model: "jev-1.14.0"}
+  - {name: "Muse", model: "Muse Wonder (Meta)"}
+notes: "v1 is a pilot that proves the method end to end: define a misbehavior precisely, generate labeled evidence of it mechanically, train the auditor behavior in, and verify on a repository the model never saw. The demo pack in the model repo lets a judge run the model on an honest diff, an overclaiming spec, and one diff per cheat family. Timing: scoring AIArch242/tenthman-v1 takes about 42 minutes on 1x H200 (run.minutes); scoring the untuned base model with the same command takes about 6.7 hours per run on 1x H200, because a third of its answers run to the 1,024-token cap without a parseable verdict. Each side was measured three times under greedy decoding with identical results. Checkpoint pin: the AIArch242/tenthman-v1 repository history was rewritten on 2026-12-08 to remove an internal reference from a superseded file version; the repository was republished from a snapshot of its previous head, every file (all 13 weight shards included) was verified byte-identical by sha256, and extra.checkpoint_revision pins the new head."
+limitations: "Python unified diffs against short specs only; other languages and formats untested. Inverted conditions are the weakest family (55.0% row exact) and boundary alterations are usually caught but graded with the wrong verdict class (20.0% row exact); the model under-uses PARTIAL, the rarest verdict in its training data (the base model scores 40.0% on alter_boundary). It audits only the diff and spec it is given: deleted tests, runtime behavior, and anything outside the diff are invisible to it. Training set is 200 rows by design."
+# Every value under `extra` is a quoted string. checkpoint_revision pins finetune.checkpoint (the template has no revision field); it is the republished head whose weights are byte-identical (sha256) to the revision all tuned repeats pulled.
+extra: {model: "thinkingmachines/Inkling-2-Mini", checkpoint_revision: "74311ab2b97baae6f0ba9a0105fb4b9a8bd4d8db"}
